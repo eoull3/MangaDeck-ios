@@ -31,7 +31,7 @@
           "date": "2026-12-19",
           "localizedDescription": "أول إصدار: مكتبة وقوائم، إضافة أعمال ومصادر بروابط من عندك، قارئ داخل التطبيق يحفظ مكان القراءة، تحديثات وسجل ونسخ احتياطي JSON.",
           "downloadURL": "https://github.com/eoull3/MangaDeck-ios/releases/download/v1.0/MangaDeck-unsigned.ipa",
-          "size": 0,
+          "size": 352657,
           "minOSVersion": "16.0"
         }
       ]
