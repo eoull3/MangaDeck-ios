@@ -1,0 +1,40 @@
+{
+  "name": "MangaDeck",
+  "identifier": "com.eclipsyn.mangadeck.source",
+  "subtitle": "مكتبة مانجا بروابطك",
+  "description": "مصدر SideStore لتطبيق MangaDeck: نظّم روابط مواقعك وأعمالك وتابع قراءتك من داخل التطبيق.",
+  "iconURL": "https://raw.githubusercontent.com/eoull3/MangaDeck-ios/main/icon-1024.png",
+  "website": "https://github.com/eoull3/MangaDeck-ios",
+  "tintColor": "2563EB",
+  "featuredApps": [
+    "com.eclipsyn.mangadeck"
+  ],
+  "news": [],
+  "apps": [
+    {
+      "name": "MangaDeck",
+      "bundleIdentifier": "com.eclipsyn.mangadeck",
+      "developerName": "Eclipsyn",
+      "subtitle": "مكتبة مانجا بروابطك",
+      "localizedDescription": "تطبيق ينظم روابطك وقوائمك فقط ولا يوفر محتوى من عنده: أضف مواقعك وأعمالك بنفسك، اقرأ من داخل التطبيق، واحفظ مكان قراءتك وآخر فصل.",
+      "iconURL": "https://raw.githubusercontent.com/eoull3/MangaDeck-ios/main/icon-1024.png",
+      "tintColor": "2563EB",
+      "category": "entertainment",
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {}
+      },
+      "versions": [
+        {
+          "version": "1.0",
+          "buildVersion": "1",
+          "date": "2026-12-19",
+          "localizedDescription": "أول إصدار: مكتبة وقوائم، إضافة أعمال ومصادر بروابط من عندك، قارئ داخل التطبيق يحفظ مكان القراءة، تحديثات وسجل ونسخ احتياطي JSON.",
+          "downloadURL": "https://github.com/eoull3/MangaDeck-ios/releases/download/v1.0/MangaDeck-unsigned.ipa",
+          "size": 0,
+          "minOSVersion": "16.0"
+        }
+      ]
+    }
+  ]
+}
