@@ -68,11 +68,11 @@ struct CachedImage<Placeholder: View>: View {
 }
 
 enum AppTab: String, CaseIterable {
-    case library = "Library"
-    case updates = "Updates"
-    case browse = "Browse"
-    case history = "History"
-    case more = "More"
+    case library = "المكتبة"
+    case updates = "التحديثات"
+    case browse = "تصفح"
+    case history = "التاريخ"
+    case more = "المزيد"
     var icon: String {
         switch self {
         case .library: return "books.vertical.fill"
@@ -86,7 +86,6 @@ enum AppTab: String, CaseIterable {
 
 struct ContentView: View {
     @State private var tab: AppTab = .library
-    @State private var visited: Set<AppTab> = [.library]
     @ViewBuilder func screen(_ t: AppTab) -> some View {
         switch t {
         case .library: LibraryView()
@@ -97,53 +96,15 @@ struct ContentView: View {
         }
     }
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ZStack {
-                ForEach(AppTab.allCases, id: \.self) { t in
-                    if visited.contains(t) || t == tab {
-                        screen(t)
-                            .opacity(t == tab ? 1 : 0)
-                            .allowsHitTesting(t == tab)
-                            .accessibilityHidden(t != tab)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.easeOut(duration: 0.18), value: tab)
-            FloatingTabBar(tab: $tab)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 10)
-        }
-        .background(Color.appBackground)
-        .onChange(of: tab) { visited.insert($0) }
-    }
-}
-
-struct FloatingTabBar: View {
-    @Binding var tab: AppTab
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(AppTab.allCases, id: \.self) { item in
-                Button {
-                    tab = item
-                } label: {
-                    VStack(spacing: 2) {
-                        Image(systemName: item.icon).font(.system(size: 19, weight: .semibold))
-                        Text(item.rawValue).font(.system(size: 10, weight: .medium))
-                    }
-                    .foregroundStyle(tab == item ? Color.blue : Color.gray)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
-                    .background(tab == item ? Color.blue.opacity(0.14) : Color.clear)
-                    .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
+        // Native tab bar: on iOS 26 it is Liquid Glass and you can slide across the tabs.
+        TabView(selection: $tab) {
+            ForEach(AppTab.allCases, id: \.self) { t in
+                screen(t)
+                    .tabItem { Label(t.rawValue, systemImage: t.icon) }
+                    .tag(t)
             }
         }
-        .padding(5)
-        .background(.ultraThinMaterial)
-        .clipShape(Capsule())
-        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+        .tint(.blue)
     }
 }
 
@@ -214,9 +175,9 @@ struct LibraryView: View {
                     }
                 }
                 .padding(.top, 8)
-                .padding(.bottom, 96)
+                .padding(.bottom, 16)
             }
-            .navigationTitle("Library")
+            .navigationTitle("المكتبة")
             .appBackground()
             .searchable(text: $search, prompt: "ابحث في مكتبتك")
             .toolbar {
@@ -396,8 +357,7 @@ struct UpdatesView: View {
                 }
             }
             .listStyle(.plain)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
-            .navigationTitle("Updates")
+            .navigationTitle("التحديثات")
             .appBackground()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -475,8 +435,7 @@ struct BrowseView: View {
                     }
                 }
             }
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
-            .navigationTitle("Browse")
+            .navigationTitle("تصفح")
             .appBackground()
             .sheet(isPresented: $showAdd) { SourceFormView() }
             .fullScreenCover(item: $browsing) { source in
@@ -552,8 +511,7 @@ struct HistoryView: View {
                 }
             }
             .listStyle(.plain)
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
-            .navigationTitle("History")
+            .navigationTitle("التاريخ")
             .appBackground()
             .fullScreenCover(item: $reading) { item in ReaderView(itemID: item.id) }
         }
@@ -613,8 +571,7 @@ struct MoreView: View {
                     LabeledContent("الإصدار", value: "1.0")
                 }
             }
-            .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
-            .navigationTitle("More")
+            .navigationTitle("المزيد")
             .appBackground()
             .sheet(item: $exportFile) { file in
                 ShareSheet(items: [file.url])
@@ -728,6 +685,7 @@ struct ReaderView: View {
                     }
                 }
             }
+            .environment(\.layoutDirection, .leftToRight)
             .ignoresSafeArea(edges: .bottom)
                 .navigationTitle(item?.title ?? sourceName)
                 .navigationBarTitleDisplayMode(.inline)

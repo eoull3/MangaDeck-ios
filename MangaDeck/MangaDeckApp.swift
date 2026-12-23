@@ -178,5 +178,3 @@ func normalizedURLString(_ raw: String) -> String {
     }
     return s
 }
-
-// MangaDeck 1.1
