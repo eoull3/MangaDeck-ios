@@ -64,6 +64,8 @@ final class Store: ObservableObject {
     }
     private var backupURL: URL { fileURL.appendingPathExtension("bak") }
 
+    private let writer = DispatchQueue(label: "mangadeck.writer", qos: .utility)
+
     init() { load() }
 
     func load() {
@@ -84,10 +86,16 @@ final class Store: ObservableObject {
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(LibraryData(items: items, sources: sources)) else { return }
-        if let old = try? Data(contentsOf: fileURL) {
-            try? old.write(to: backupURL, options: .atomic)
+        let file = fileURL, backup = backupURL
+        writer.async {
+            // Never overwrite a good backup with an unreadable main file.
+            let decoder = JSONDecoder()
+            decoder.dateDecodingStrategy = .iso8601
+            if let old = try? Data(contentsOf: file), (try? decoder.decode(LibraryData.self, from: old)) != nil {
+                try? old.write(to: backup, options: .atomic)
+            }
+            try? data.write(to: file, options: .atomic)
         }
-        try? data.write(to: fileURL, options: .atomic)
     }
 
     func upsert(_ item: MangaItem) {

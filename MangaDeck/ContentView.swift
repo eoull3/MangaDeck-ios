@@ -5,6 +5,67 @@ import Vision
 import Translation
 #endif
 import UniformTypeIdentifiers
+import ImageIO
+
+extension Color {
+    /// Clean dark gray in dark mode (not pure black).
+    static let appBackground = Color(UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.07, green: 0.075, blue: 0.09, alpha: 1) : .systemBackground })
+}
+
+extension View {
+    func appBackground() -> some View {
+        scrollContentBackground(.hidden).background(Color.appBackground.ignoresSafeArea())
+    }
+}
+
+/// Covers: memory + disk cache, downsampled off the main thread.
+final class CoverLoader {
+    static let shared = CoverLoader()
+    private let memory: NSCache<NSURL, UIImage> = {
+        let c = NSCache<NSURL, UIImage>(); c.totalCostLimit = 60_000_000; return c
+    }()
+    private let session: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.urlCache = URLCache(memoryCapacity: 10_000_000, diskCapacity: 200_000_000)
+        config.requestCachePolicy = .returnCacheDataElseLoad
+        return URLSession(configuration: config)
+    }()
+    func cached(_ url: URL) -> UIImage? { memory.object(forKey: url as NSURL) }
+    func load(_ url: URL) async -> UIImage? {
+        if let hit = cached(url) { return hit }
+        guard let (data, response) = try? await session.data(from: url),
+              (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true,
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: 600]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let image = UIImage(cgImage: cg)
+        memory.setObject(image, forKey: url as NSURL, cost: cg.bytesPerRow * cg.height)
+        return image
+    }
+}
+
+struct CachedImage<Placeholder: View>: View {
+    let url: URL
+    @ViewBuilder var placeholder: () -> Placeholder
+    @State private var loaded: (url: URL, image: UIImage)? = nil
+    var body: some View {
+        Group {
+            if let image = CoverLoader.shared.cached(url) ?? (loaded?.url == url ? loaded?.image : nil) {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                placeholder()
+            }
+        }
+        .task(id: url) {
+            if let image = await CoverLoader.shared.load(url) { loaded = (url, image) }
+        }
+    }
+}
 
 enum AppTab: String, CaseIterable {
     case library = "Library"
@@ -25,23 +86,36 @@ enum AppTab: String, CaseIterable {
 
 struct ContentView: View {
     @State private var tab: AppTab = .library
+    @State private var visited: Set<AppTab> = [.library]
+    @ViewBuilder func screen(_ t: AppTab) -> some View {
+        switch t {
+        case .library: LibraryView()
+        case .updates: UpdatesView()
+        case .browse: BrowseView()
+        case .history: HistoryView()
+        case .more: MoreView()
+        }
+    }
     var body: some View {
         ZStack(alignment: .bottom) {
-            Group {
-                switch tab {
-                case .library: LibraryView()
-                case .updates: UpdatesView()
-                case .browse: BrowseView()
-                case .history: HistoryView()
-                case .more: MoreView()
+            ZStack {
+                ForEach(AppTab.allCases, id: \.self) { t in
+                    if visited.contains(t) || t == tab {
+                        screen(t)
+                            .opacity(t == tab ? 1 : 0)
+                            .allowsHitTesting(t == tab)
+                            .accessibilityHidden(t != tab)
+                    }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.18), value: tab)
             FloatingTabBar(tab: $tab)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 10)
         }
-        .background(Color(.systemBackground))
+        .background(Color.appBackground)
+        .onChange(of: tab) { visited.insert($0) }
     }
 }
 
@@ -104,14 +178,23 @@ struct LibraryView: View {
                         .padding(.horizontal, 16)
                     }
                     if filtered.isEmpty {
-                        VStack(spacing: 10) {
-                            Image(systemName: "books.vertical").font(.system(size: 44)).foregroundStyle(.secondary)
-                            Text("مكتبتك فاضية").font(.headline)
-                            Text("اضغط + وأضف رابط عمل من عندك").foregroundStyle(.secondary).font(.subheadline)
+                        VStack(spacing: 12) {
+                            Image(systemName: store.items.isEmpty ? "books.vertical.fill" : "magnifyingglass")
+                                .font(.system(size: 34)).foregroundStyle(.blue)
+                                .frame(width: 88, height: 88)
+                                .background(Color.blue.opacity(0.12), in: Circle())
+                            Text(store.items.isEmpty ? "مكتبتك فاضية" : "ما فيه نتائج").font(.title3.weight(.semibold))
+                            Text(store.items.isEmpty ? "أضف رابط أول عمل من عندك" : "جرّب بحثًا أو قائمة ثانية")
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            if store.items.isEmpty {
+                                Button { showAdd = true } label: { Label("أضف عملًا", systemImage: "plus") }
+                                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(.blue)
+                            }
                         }
+                        .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity).padding(.top, 90)
                     } else {
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 14) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                             ForEach(filtered) { item in
                                 CoverCard(item: item)
                                     .onTapGesture { reading = item }
@@ -127,13 +210,14 @@ struct LibraryView: View {
                                     }
                             }
                         }
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, 12)
                     }
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 96)
             }
             .navigationTitle("Library")
+            .appBackground()
             .searchable(text: $search, prompt: "ابحث في مكتبتك")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -162,43 +246,37 @@ struct LibraryView: View {
 struct CoverCard: View {
     let item: MangaItem
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack(alignment: .topLeading) {
             ZStack(alignment: .bottomLeading) {
-                Group {
-                    if let cover = item.coverURL {
-                        AsyncImage(url: cover) { phase in
-                            if let image = phase.image {
-                                image.resizable().scaledToFill()
-                            } else {
-                                placeholder
-                            }
+                Color.clear
+                    .aspectRatio(2.0 / 3.0, contentMode: .fit)
+                    .overlay {
+                        if let cover = item.coverURL {
+                            CachedImage(url: cover) { placeholder }
+                        } else {
+                            placeholder
                         }
-                    } else {
-                        placeholder
                     }
-                }
-                .frame(height: 250)
-                .frame(maxWidth: .infinity)
-                .clipped()
+                    .clipped()
                 LinearGradient(colors: [.clear, .black.opacity(0.78)], startPoint: .center, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
+                    Text(item.title).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(2)
                     if !item.lastChapter.isEmpty {
-                        Text("آخر فصل: \(item.lastChapter)").font(.caption).foregroundStyle(.white.opacity(0.85))
+                        Text("آخر فصل: \(item.lastChapter)").font(.caption2).lineLimit(1).foregroundStyle(.white.opacity(0.85))
                     }
                 }
-                .padding(10)
+                .padding(6)
             }
             if item.unreadCount > 0 || item.hasUpdate {
                 Text(item.unreadCount > 0 ? "\(item.unreadCount)" : "جديد")
                     .font(.caption2.weight(.bold)).foregroundStyle(.white)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(Color.blue).clipShape(Capsule())
-                    .padding(8)
+                    .padding(5)
             }
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.12), radius: 6, y: 3)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .contentShape(Rectangle())
     }
     var placeholder: some View {
         ZStack {
@@ -320,6 +398,7 @@ struct UpdatesView: View {
             .listStyle(.plain)
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
             .navigationTitle("Updates")
+            .appBackground()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
@@ -342,10 +421,7 @@ struct UpdatesView: View {
 func thumb(_ item: MangaItem) -> some View {
     Group {
         if let cover = item.coverURL {
-            AsyncImage(url: cover) { phase in
-                if let image = phase.image { image.resizable().scaledToFill() }
-                else { Color(.secondarySystemBackground) }
-            }
+            CachedImage(url: cover) { Color(.secondarySystemBackground) }
         } else {
             ZStack {
                 Color.blue.opacity(0.16)
@@ -401,6 +477,7 @@ struct BrowseView: View {
             }
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
             .navigationTitle("Browse")
+            .appBackground()
             .sheet(isPresented: $showAdd) { SourceFormView() }
             .fullScreenCover(item: $browsing) { source in
                 ReaderView(itemID: nil, startURL: source.url, sourceName: source.name)
@@ -477,6 +554,7 @@ struct HistoryView: View {
             .listStyle(.plain)
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
             .navigationTitle("History")
+            .appBackground()
             .fullScreenCover(item: $reading) { item in ReaderView(itemID: item.id) }
         }
     }
@@ -537,6 +615,7 @@ struct MoreView: View {
             }
             .safeAreaInset(edge: .bottom) { Color.clear.frame(height: 84) }
             .navigationTitle("More")
+            .appBackground()
             .sheet(item: $exportFile) { file in
                 ShareSheet(items: [file.url])
             }
@@ -728,7 +807,8 @@ struct ReaderView: View {
                     bubbles = []
                     pendingBubbles = []
                 }
-                .onDisappear { savePlace(flash: false) }
+                .onAppear { web.onSettle = { savePlace(flash: false) } }
+                .onDisappear { savePlace(flash: false); web.onSettle = nil }
         }
     }
 
@@ -837,11 +917,11 @@ struct ReaderView: View {
     func savePlace(flash: Bool = true) {
         guard let id = itemID, let webView = web.webView else { return }
         let urlString = webView.url?.absoluteString ?? ""
-        webView.evaluateJavaScript("(()=>{var h=document.documentElement.scrollHeight-window.innerHeight;return h>0?window.scrollY/h:0})()") { result, _ in
-            let progress = (result as? NSNumber)?.doubleValue ?? 0
-            store.update(id) { entry in
+        let progress = web.canTrustPosition ? webView.scrollProgress : nil
+        store.update(id) { entry in
+                if let progress { entry.scrollProgress = progress }
+                else if !urlString.isEmpty && urlString != entry.lastReadURLString && !entry.lastReadURLString.isEmpty { entry.scrollProgress = 0 }
                 if !urlString.isEmpty { entry.lastReadURLString = urlString }
-                entry.scrollProgress = min(max(progress, 0), 1)
                 entry.lastReadAt = Date()
                 entry.hasUpdate = false
             }
@@ -849,7 +929,6 @@ struct ReaderView: View {
                 savedFlash = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { savedFlash = false }
             }
-        }
     }
 }
 
@@ -859,6 +938,25 @@ final class WebState: ObservableObject {
     @Published var currentURL: URL? = nil
     @Published var pageTitle: String = ""
     weak var webView: WKWebView?
+    // Not @Published: changing these must not redraw the reader while scrolling.
+    var canTrustPosition = false
+    var onSettle: (() -> Void)? = nil
+}
+
+extension WKWebView {
+    private var scrollRange: CGFloat {
+        let inset = scrollView.adjustedContentInset
+        return scrollView.contentSize.height + inset.top + inset.bottom - scrollView.bounds.height
+    }
+    var scrollProgress: Double {
+        guard scrollRange > 0 else { return 0 }
+        let y = scrollView.contentOffset.y + scrollView.adjustedContentInset.top
+        return Double(min(max(y / scrollRange, 0), 1))
+    }
+    func scroll(toProgress p: Double) {
+        guard scrollRange > 0 else { return }
+        scrollView.contentOffset.y = scrollRange * CGFloat(p) - scrollView.adjustedContentInset.top
+    }
 }
 
 struct WebView: UIViewRepresentable {
@@ -875,6 +973,7 @@ struct WebView: UIViewRepresentable {
         webView.navigationDelegate = context.coordinator
         webView.allowsBackForwardNavigationGestures = true
         state.webView = webView
+        context.coordinator.trackScrolling(of: webView)
         if let initialURL {
             webView.load(URLRequest(url: initialURL))
         }
@@ -887,6 +986,25 @@ struct WebView: UIViewRepresentable {
         let state: WebState
         let restoreProgress: Double
         var restored = false
+        private var observation: NSKeyValueObservation?
+        private var pending: DispatchWorkItem?
+        private var userScrolled = false
+
+        /// Autosave once scrolling has been still for a moment.
+        func trackScrolling(of webView: WKWebView) {
+            observation = webView.scrollView.observe(\.contentOffset) { [weak self] scroll, _ in
+                guard let self else { return }
+                if scroll.isDragging {
+                    self.userScrolled = true
+                    self.state.canTrustPosition = true
+                }
+                guard self.userScrolled else { return }
+                self.pending?.cancel()
+                let work = DispatchWorkItem { [weak self] in self?.state.onSettle?() }
+                self.pending = work
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: work)
+            }
+        }
         init(state: WebState, restoreProgress: Double) {
             self.state = state
             self.restoreProgress = restoreProgress
@@ -898,13 +1016,22 @@ struct WebView: UIViewRepresentable {
             state.pageTitle = webView.title ?? ""
             if !restored && restoreProgress > 0.01 {
                 restored = true
-                let js = "(()=>{var h=document.documentElement.scrollHeight-window.innerHeight;if(h>0)window.scrollTo(0,h*\(restoreProgress))})()"
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    webView.evaluateJavaScript(js, completionHandler: nil)
+                // Pages grow as images load, so apply the position a few times.
+                for delay in [0.2, 0.8, 1.8] {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak webView] in
+                        guard let self, let webView, !self.userScrolled else { return }
+                        webView.scroll(toProgress: self.restoreProgress)
+                        if delay > 1 { self.state.canTrustPosition = true }
+                    }
                 }
+            } else {
+                state.canTrustPosition = true
             }
         }
         func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            pending?.cancel()
+            userScrolled = false
+            state.canTrustPosition = false
             state.currentURL = webView.url
         }
     }
