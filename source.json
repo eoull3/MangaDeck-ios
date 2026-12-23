@@ -26,12 +26,12 @@
       },
       "versions": [
         {
-          "version": "1.1",
-          "buildVersion": "2",
+          "version": "1.2",
+          "buildVersion": "3",
           "date": "2026-12-23",
-          "localizedDescription": "1.1: مكتبة أكثر كثافة وشكل أنظف، كاش للأغلفة، تنقل أسلس، حفظ تلقائي لمكان القراءة، وزر ترجمة يدوي للجزء الظاهر من الصفحة.",
-          "downloadURL": "https://github.com/eoull3/MangaDeck-ios/releases/download/v1.1/MangaDeck-unsigned.ipa",
-          "size": 386606,
+          "localizedDescription": "أول إصدار: مكتبة وقوائم، إضافة أعمال ومصادر بروابط من عندك، قارئ داخل التطبيق يحفظ مكان القراءة، تحديثات وسجل ونسخ احتياطي JSON.",
+          "downloadURL": "https://github.com/eoull3/MangaDeck-ios/releases/download/v1.2/MangaDeck-unsigned.ipa",
+          "size": 370622,
           "minOSVersion": "16.0"
         }
       ]
