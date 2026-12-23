@@ -568,7 +568,7 @@ struct MoreView: View {
                     Text("MangaDeck ينظم روابطك وقوائمك فقط، ولا يوفر أي محتوى من عنده. أنت تضيف المواقع والأعمال بنفسك.")
                         .font(.subheadline).foregroundStyle(.secondary)
                     LabeledContent("المطور", value: "Eclipsyn")
-                    LabeledContent("الإصدار", value: "1.0")
+                    LabeledContent("الإصدار", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—")
                 }
             }
             .navigationTitle("المزيد")
