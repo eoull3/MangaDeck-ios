@@ -29,7 +29,7 @@
           "version": "1.2",
           "buildVersion": "3",
           "date": "2026-12-23",
-          "localizedDescription": "أول إصدار: مكتبة وقوائم، إضافة أعمال ومصادر بروابط من عندك، قارئ داخل التطبيق يحفظ مكان القراءة، تحديثات وسجل ونسخ احتياطي JSON.",
+          "localizedDescription": "1.2: شريط تنقل iOS الأصلي، تبويبات وواجهة عربية من اليمين لليسار، عرض رقم الإصدار الفعلي، وزر ترجمة يدوي للجزء الظاهر من الصفحة.",
           "downloadURL": "https://github.com/eoull3/MangaDeck-ios/releases/download/v1.2/MangaDeck-unsigned.ipa",
           "size": 370622,
           "minOSVersion": "16.0"
